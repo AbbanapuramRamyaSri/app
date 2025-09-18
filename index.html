@@ -1,0 +1,223 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>Banking App – Behavioral Patterns</title>
+  <style>
+    body {
+      font-family: Arial, sans-serif;
+      background: #f4f6f8;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      height: 100vh;
+    }
+    .container {
+      background: #fff;
+      padding: 20px;
+      border-radius: 10px;
+      box-shadow: 0 0 10px rgba(0,0,0,0.2);
+      width: 400px;
+      text-align: center;
+    }
+    h1 {
+      color: #007BFF;
+    }
+    input, select, button {
+      margin: 8px 0;
+      padding: 8px;
+      width: 80%;
+    }
+    .log {
+      background: #f9f9f9;
+      margin-top: 15px;
+      padding: 10px;
+      height: 150px;
+      overflow-y: auto;
+      border-radius: 5px;
+      border: 1px solid #ddd;
+      text-align: left;
+      font-size: 14px;
+    }
+    .balance {
+      font-weight: bold;
+      margin: 10px 0;
+      color: green;
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <h1>Banking App</h1>
+    <div class="balance">Balance: ₹<span id="balance">0</span></div>
+
+    <input type="number" id="amount" placeholder="Enter Amount">
+
+    <div>
+      <button onclick="executeDeposit()">Deposit</button>
+      <button onclick="executeWithdraw()">Withdraw</button>
+      <button onclick="undoLast()">Undo</button>
+    </div>
+
+    <select id="interestType">
+      <option value="savings">Savings (3%)</option>
+      <option value="fd">Fixed Deposit (7%)</option>
+      <option value="current">Current (0%)</option>
+    </select>
+    <button onclick="calculateInterest()">Calculate Interest</button>
+
+    <div class="log" id="log"></div>
+  </div>
+
+  <script>
+    // ---------- Observer Pattern ----------
+    class BankAccount {
+      constructor() {
+        this.balance = 0;
+        this.observers = [];
+      }
+      register(observer) { this.observers.push(observer); }
+      notify(message) { this.observers.forEach(obs => obs.update(message)); }
+      deposit(amount) {
+        this.balance += amount;
+        this.notify(Deposited ₹${amount}. Balance: ₹${this.balance});
+      }
+      withdraw(amount) {
+        if (amount <= this.balance) {
+          this.balance -= amount;
+          this.notify(Withdrew ₹${amount}. Balance: ₹${this.balance});
+        } else {
+          this.notify(Withdrawal failed. Insufficient balance.);
+        }
+      }
+    }
+
+    class Customer {
+      constructor(name) { this.name = name; }
+      update(message) {
+        logMessage(${this.name} notified → ${message});
+      }
+    }
+
+    // ---------- Strategy Pattern ----------
+    class InterestStrategy {
+      calculate(balance) { return 0; }
+    }
+    class SavingsInterest extends InterestStrategy {
+      calculate(balance) { return balance * 0.03; }
+    }
+    class FDInterest extends InterestStrategy {
+      calculate(balance) { return balance * 0.07; }
+    }
+    class CurrentInterest extends InterestStrategy {
+      calculate(balance) { return 0; }
+    }
+
+    class InterestCalculator {
+      setStrategy(strategy) { this.strategy = strategy; }
+      getInterest(balance) { return this.strategy.calculate(balance); }
+    }
+
+    // ---------- Command Pattern ----------
+    class Command {
+      execute() {}
+      undo() {}
+    }
+
+    class DepositCommand extends Command {
+      constructor(account, amount) {
+        super();
+        this.account = account;
+        this.amount = amount;
+      }
+      execute() { this.account.deposit(this.amount); }
+      undo() { this.account.withdraw(this.amount); }
+    }
+
+    class WithdrawCommand extends Command {
+      constructor(account, amount) {
+        super();
+        this.account = account;
+        this.amount = amount;
+      }
+      execute() { this.account.withdraw(this.amount); }
+      undo() { this.account.deposit(this.amount); }
+    }
+
+    class Invoker {
+      constructor() {
+        this.history = [];
+      }
+      executeCommand(command) {
+        command.execute();
+        this.history.push(command);
+        updateBalance();
+      }
+      undo() {
+        if (this.history.length > 0) {
+          const lastCommand = this.history.pop();
+          lastCommand.undo();
+          logMessage("Last action undone.");
+          updateBalance();
+        } else {
+          logMessage("Nothing to undo.");
+        }
+      }
+    }
+
+    // ---------- App Setup ----------
+    const account = new BankAccount();
+    const customer1 = new Customer("Shree");
+    const customer2 = new Customer("Priya");
+
+    account.register(customer1);
+    account.register(customer2);
+
+    const invoker = new Invoker();
+
+    function executeDeposit() {
+      const amount = parseFloat(document.getElementById("amount").value);
+      if (amount > 0) {
+        invoker.executeCommand(new DepositCommand(account, amount));
+      } else {
+        logMessage("Enter valid amount to deposit.");
+      }
+    }
+
+    function executeWithdraw() {
+      const amount = parseFloat(document.getElementById("amount").value);
+      if (amount > 0) {
+        invoker.executeCommand(new WithdrawCommand(account, amount));
+      } else {
+        logMessage("Enter valid amount to withdraw.");
+      }
+    }
+
+    function undoLast() {
+      invoker.undo();
+    }
+
+    function calculateInterest() {
+      const calc = new InterestCalculator();
+      const type = document.getElementById("interestType").value;
+
+      if (type === "savings") calc.setStrategy(new SavingsInterest());
+      else if (type === "fd") calc.setStrategy(new FDInterest());
+      else calc.setStrategy(new CurrentInterest());
+
+      const interest = calc.getInterest(account.balance);
+      logMessage(Interest for current balance: ₹${interest.toFixed(2)});
+    }
+
+    function updateBalance() {
+      document.getElementById("balance").innerText = account.balance;
+    }
+
+    function logMessage(msg) {
+      const logDiv = document.getElementById("log");
+      logDiv.innerHTML += msg + "<br>";
+      logDiv.scrollTop = logDiv.scrollHeight;
+    }
+  </script>
+</body>
+</html>
